@@ -32,6 +32,10 @@ extended_radius_km = 300
 min_weight = 0.15        # ignore artists you barely listen to (0..1)
 reminder_hours = 26      # remind when a (pre)sale starts within this window
 artist_refresh_days = 7  # how often to re-read your Spotify taste
+# Months in which scheduled runs do nothing, e.g. [7, 8] for July+August.
+# New shows announced meanwhile still get announced afterwards; sale reminders
+# that fall inside the pause are lost.
+pause_months = []
 
 [ntfy]
 server = "https://ntfy.sh"

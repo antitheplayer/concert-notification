@@ -143,6 +143,11 @@ class PipelineTest(unittest.TestCase):
         EVENTS.update(self._events)
         self.db.close()
 
+    def test_pause_months(self):
+        self.cfg.pause_months = [12]  # NOW is in December
+        self.assertEqual(pipeline.run(self.cfg, self.db, Notifier(self.cfg, dry_run=True), now=NOW),
+                         {"paused": True})
+
     def test_taste_weights(self):
         taste = spotify.fetch_taste(self.cfg)
         self.assertEqual(taste["spA"]["weight"], 1.0)

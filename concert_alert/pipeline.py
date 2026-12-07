@@ -245,6 +245,9 @@ def run(cfg: Config, db: DB, notifier: Notifier, now: datetime | None = None,
         force_sync: bool = False) -> dict:
     now = now or datetime.now(timezone.utc)
     tz = local_tz(cfg)
+    if now.astimezone(tz).month in cfg.pause_months:
+        print(f"Paused (pause_months = {cfg.pause_months}); nothing to do.")
+        return {"paused": True}
     synced = db.get_meta("artists_synced_at")
     if force_sync or not synced or now - parse_iso(synced) > timedelta(days=cfg.artist_refresh_days):
         sync_artists(cfg, db, now)
