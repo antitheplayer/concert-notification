@@ -1,0 +1,69 @@
+"""Load config.toml; secrets can come from environment variables instead."""
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+@dataclass
+class Config:
+    spotify_client_id: str
+    spotify_client_secret: str
+    spotify_redirect_uri: str
+    ticketmaster_api_key: str
+    home_lat: float
+    home_lon: float
+    home_country: str
+    home_radius_km: float
+    extended_radius_km: float
+    timezone: str
+    min_weight: float
+    reminder_hours: float
+    artist_refresh_days: float
+    ntfy_server: str
+    ntfy_topic: str
+    db_path: Path
+    token_path: Path
+    # spotify artist id -> ticketmaster attraction id ("" = never match this artist)
+    overrides: dict[str, str] = field(default_factory=dict)
+
+    def allowed_radius_km(self, score: float) -> float:
+        """Radius grows linearly with how much you care: score 0 -> home, 1 -> extended."""
+        s = max(0.0, min(1.0, score))
+        return self.home_radius_km + s * (self.extended_radius_km - self.home_radius_km)
+
+
+def load(path: str | Path) -> Config:
+    path = Path(path).resolve()
+    with open(path, "rb") as f:
+        raw = tomllib.load(f)
+    base = path.parent
+
+    def get(section: str, key: str, default=None):
+        return raw.get(section, {}).get(key, default)
+
+    def secret(section: str, key: str, env: str) -> str:
+        return os.environ.get(env) or get(section, key, "") or ""
+
+    return Config(
+        spotify_client_id=secret("spotify", "client_id", "SPOTIFY_CLIENT_ID"),
+        spotify_client_secret=secret("spotify", "client_secret", "SPOTIFY_CLIENT_SECRET"),
+        spotify_redirect_uri=get("spotify", "redirect_uri", "http://127.0.0.1:8888/callback"),
+        ticketmaster_api_key=secret("ticketmaster", "api_key", "TICKETMASTER_API_KEY"),
+        home_lat=float(get("location", "lat")),
+        home_lon=float(get("location", "lon")),
+        home_country=get("location", "country", "NL"),
+        home_radius_km=float(get("location", "home_radius_km", 90)),
+        extended_radius_km=float(get("location", "extended_radius_km", 300)),
+        timezone=get("location", "timezone", "Europe/Amsterdam"),
+        min_weight=float(get("alerts", "min_weight", 0.15)),
+        reminder_hours=float(get("alerts", "reminder_hours", 26)),
+        artist_refresh_days=float(get("alerts", "artist_refresh_days", 7)),
+        ntfy_server=get("ntfy", "server", "https://ntfy.sh").rstrip("/"),
+        ntfy_topic=secret("ntfy", "topic", "NTFY_TOPIC"),
+        db_path=base / get("storage", "db_path", "concerts.db"),
+        token_path=base / get("storage", "token_path", "spotify_token.json"),
+        overrides={str(k): str(v) for k, v in raw.get("overrides", {}).items()},
+    )

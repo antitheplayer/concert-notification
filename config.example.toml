@@ -1,0 +1,43 @@
+# Copy to config.toml and fill in. Secrets may instead be given as env vars:
+# SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, TICKETMASTER_API_KEY, NTFY_TOPIC
+
+[spotify]
+client_id = ""
+client_secret = ""
+# Must match the Redirect URI in your Spotify app settings EXACTLY.
+# Spotify no longer accepts "localhost" - use the loopback IP.
+redirect_uri = "http://127.0.0.1:8888/callback"
+
+[ticketmaster]
+api_key = ""   # "Consumer Key" from developer.ticketmaster.com
+
+[location]
+lat = 52.0116            # Delft
+lon = 4.3571
+country = "NL"           # venues without coordinates are kept only if in this country
+timezone = "Europe/Amsterdam"
+# Every tracked artist is considered within home_radius_km. The radius grows
+# linearly with how much you listen to them, reaching extended_radius_km for
+# your #1 artist. From Delft, 90 km covers Amsterdam/Rotterdam/Utrecht/Tilburg
+# and (just) Antwerp; Eindhoven ~100, Brussels ~130, Düsseldorf ~190,
+# Cologne ~215, Paris ~380 km.
+home_radius_km = 90
+extended_radius_km = 300
+
+[alerts]
+min_weight = 0.15        # ignore artists you barely listen to (0..1)
+reminder_hours = 26      # remind when a (pre)sale starts within this window
+artist_refresh_days = 7  # how often to re-read your Spotify taste
+
+[ntfy]
+server = "https://ntfy.sh"
+topic = ""   # anyone who knows the topic can read it: make it long and random
+
+[storage]
+db_path = "concerts.db"
+token_path = "spotify_token.json"
+
+# Fix wrong/missing matches by hand (spotify artist id -> Ticketmaster attraction id).
+# "" means "never track this artist". Find both ids via `python -m concert_alert list`.
+[overrides]
+# "4Z8W4fKeB5YxbusRsdQVPb" = "K8vZ9171ob7"
