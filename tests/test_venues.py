@@ -128,6 +128,8 @@ class FakeWeb:
     def json(self, method, url, *, params=None, **kw):
         if url.endswith("/me/top/artists"):
             return {"items": [{"id": "sp" + str(i), "name": n} for i, n in enumerate(SPOTIFY_ARTISTS)]}
+        if url.endswith("/me/tracks"):
+            return {"items": [], "next": None}
         if url.endswith("/me/following"):
             return {"artists": {"items": [], "cursors": {}, "next": None}}
         raise AssertionError(url)

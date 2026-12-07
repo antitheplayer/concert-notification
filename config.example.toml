@@ -7,6 +7,10 @@ client_secret = ""
 # Must match the Redirect URI in your Spotify app settings EXACTLY.
 # Spotify no longer accepts "localhost" - use the loopback IP.
 redirect_uri = "http://127.0.0.1:8888/callback"
+# Also track artists from your saved songs (weight grows with how many you saved).
+# Needs the user-library-read permission: run `auth` again after enabling.
+include_saved_tracks = true
+max_saved_tracks = 5000
 
 [ticketmaster]
 api_key = ""   # "Consumer Key" from developer.ticketmaster.com - optional, leave empty to skip

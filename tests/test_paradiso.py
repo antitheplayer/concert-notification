@@ -102,6 +102,8 @@ class FakeWeb:
         if url.endswith("/me/top/artists"):
             names = ["Mula", "Kids With Buns", "Cloudy June", "Lelo", "Pond"]
             return {"items": [{"id": f"sp{n.replace(' ', '')}", "name": n} for n in names]}
+        if url.endswith("/me/tracks"):
+            return {"items": [], "next": None}
         if url.endswith("/me/following"):
             return {"artists": {"items": [], "cursors": {}, "next": None}}
         raise AssertionError(url)

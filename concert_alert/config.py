@@ -30,6 +30,8 @@ class Config:
     overrides: dict[str, str] = field(default_factory=dict)
     venues: list[str] = field(default_factory=lambda: ["paradiso", "paard", "melkweg"])
     pause_months: list[int] = field(default_factory=list)  # 1-12; runs do nothing then
+    include_saved_tracks: bool = True
+    max_saved_tracks: int = 5000
 
     def allowed_radius_km(self, score: float) -> float:
         """Radius grows linearly with how much you care: score 0 -> home, 1 -> extended."""
@@ -70,4 +72,6 @@ def load(path: str | Path) -> Config:
         overrides={str(k): str(v) for k, v in raw.get("overrides", {}).items()},
         venues=list(get("venues", "enabled", ["paradiso", "paard", "melkweg"])),
         pause_months=[int(m) for m in get("alerts", "pause_months", [])],
+        include_saved_tracks=bool(get("spotify", "include_saved_tracks", True)),
+        max_saved_tracks=int(get("spotify", "max_saved_tracks", 5000)),
     )

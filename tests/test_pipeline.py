@@ -85,6 +85,21 @@ def artist(sid, name):
     return {"id": sid, "name": name}
 
 
+def saved(*artist_lists):
+    return {"track": {"artists": [artist(i, n) for i, n in artist_lists]}}
+
+
+# 51 saved songs over two pages: Sigur Rós x8 (already top-ranked), "Saved Only" x4,
+# "Feature Guy" only as a featured artist x2 (counts half -> 1.0)
+SAVED_PAGES = [
+    {"items": [saved(("spB", "Sigur Rós"))] * 8 + [saved(("spS", "Saved Only"))] * 4
+              + [saved(("spS", "Saved Only"), ("spF", "Feature Guy"))] * 0
+              + [saved(("spX", "Filler X"))] * 36
+              + [saved(("spX", "Filler X"), ("spF", "Feature Guy"))] * 2, "next": "page2"},
+    {"items": [saved(("spX", "Filler X"))], "next": None},
+]
+
+
 def fake_request_json(method, url, *, params=None, **kw):
     params = params or {}
     if url.endswith("/me/top/artists"):
@@ -99,6 +114,8 @@ def fake_request_json(method, url, *, params=None, **kw):
         return {"artists": {"items": [artist("spA", "Arctic Monkeys"), artist("spB", "Sigur Rós"),
                                       artist("spC", "The Black Keys")], "cursors": {"after": None},
                             "next": None}}
+    if url.endswith("/me/tracks"):
+        return SAVED_PAGES[params["offset"] // 50]
     if url.endswith("/attractions.json"):
         return {"_embedded": {"attractions": ATTRACTIONS.get(params["keyword"], [])}}
     if url.endswith("/events.json"):
@@ -154,6 +171,20 @@ class PipelineTest(unittest.TestCase):
         self.assertAlmostEqual(taste["spB"]["weight"], 0.4 * (1 - 20 / 50) + 0.1, places=4)
         self.assertEqual(taste["spC"]["weight"], 0.2)
         self.assertLess(taste["spD"]["weight"], 0.01)
+        # saved songs: new artists weighted by song count, existing ones keep the higher weight
+        self.assertAlmostEqual(taste["spS"]["weight"], 0.30, places=4)   # 4 songs
+        self.assertAlmostEqual(taste["spF"]["weight"], 0.20, places=4)   # 2 features = 1.0
+        self.assertAlmostEqual(taste["spX"]["weight"], 0.40, places=4)   # 39 songs, capped
+        self.assertAlmostEqual(taste["spB"]["weight"], 0.35, places=4)   # max(top-list 0.34, saved 8 songs 0.35)
+
+    def test_saved_tracks_permission_missing(self):
+        def deny(method, url, **kw):
+            if url.endswith("/me/tracks"):
+                raise http.HttpError(403, "Insufficient client scope", url)
+            return fake_request_json(method, url, **kw)
+        http.request_json = deny
+        taste = spotify.fetch_taste(self.cfg)   # must not crash
+        self.assertNotIn("spS", taste)
 
     def test_three_runs(self):
         # Run 1: first run -> one digest, plus a reminder for the Ziggo presale+public sale

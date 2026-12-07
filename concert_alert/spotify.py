@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import secrets
+import sys
 import time
 import urllib.parse
 import webbrowser
@@ -19,7 +21,7 @@ from .config import Config
 AUTH_URL = "https://accounts.spotify.com/authorize"
 TOKEN_URL = "https://accounts.spotify.com/api/token"
 API = "https://api.spotify.com/v1"
-SCOPES = "user-top-read user-follow-read"
+SCOPES = "user-top-read user-follow-read user-library-read"
 
 # How much each listening window counts. Medium (~6 months) is the most
 # representative; long-term catches old favourites that rarely tour.
@@ -27,6 +29,9 @@ RANGE_WEIGHTS = {"short_term": 0.30, "medium_term": 0.40, "long_term": 0.30}
 TOP_LIMIT = 50
 FOLLOWED_ONLY_WEIGHT = 0.20  # followed but not in any top list
 FOLLOWED_BONUS = 0.10        # followed AND in a top list
+# Artists from your saved songs ("Liked Songs"): 1 song -> 0.20, 2 -> 0.25, 4 -> 0.30,
+# 8 -> 0.35, 16+ -> 0.40. Featured credits count half. Top/followed weights win if higher.
+SAVED_BASE, SAVED_PER_DOUBLING, SAVED_MAX = 0.20, 0.05, 0.40
 
 
 # ---------------------------------------------------------------- auth
@@ -157,6 +162,52 @@ def fetch_taste(cfg: Config) -> dict[str, dict]:
         if not page.get("next") or not after:
             break
 
+    if cfg.include_saved_tracks:
+        _add_saved_tracks(cfg, token, artists)
+
     for entry in artists.values():
         entry["weight"] = round(min(1.0, entry["weight"]), 4)
     return artists
+
+
+def saved_weight(count: float) -> float:
+    if count <= 0:
+        return 0.0
+    return min(SAVED_MAX, SAVED_BASE + SAVED_PER_DOUBLING * math.log2(max(count, 1)))
+
+
+def _add_saved_tracks(cfg: Config, token: str, artists: dict[str, dict]) -> None:
+    counts: dict[str, float] = {}
+    names: dict[str, str] = {}
+    offset, seen = 0, 0
+    while seen < cfg.max_saved_tracks:
+        try:
+            page = _get(token, "/me/tracks", {"limit": 50, "offset": offset})
+        except http.HttpError as e:
+            if e.status in (401, 403):
+                print("warning: no access to your saved songs - run `py -m concert_alert auth` "
+                      "again to grant it (new permission). Continuing without them.", file=sys.stderr)
+                return
+            raise
+        items = page.get("items") or []
+        for item in items:
+            for i, a in enumerate(((item or {}).get("track") or {}).get("artists") or []):
+                if not a.get("id"):
+                    continue
+                counts[a["id"]] = counts.get(a["id"], 0) + (1.0 if i == 0 else 0.5)
+                names[a["id"]] = a.get("name", "?")
+        seen += len(items)
+        offset += 50
+        if not page.get("next") or not items:
+            break
+
+    added = 0
+    for aid, n in counts.items():
+        w = saved_weight(n)
+        entry = artists.get(aid)
+        if entry is None:
+            artists[aid] = {"name": names[aid], "weight": w, "followed": False}
+            added += 1
+        else:
+            entry["weight"] = max(entry["weight"], w)
+    print(f"Spotify: {seen} saved songs -> {added} extra artists")
