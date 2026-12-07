@@ -28,10 +28,11 @@ def _get(cfg: Config, path: str, params: dict) -> dict:
 
 def normalize(name: str) -> str:
     """'The Black Keys' / 'Black Keys' / 'BLACK KEYS!' -> 'blackkeys'; 'Sigur Rós' -> 'sigurros'."""
-    s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().casefold()
-    s = s.replace("&", " and ")
+    s = unicodedata.normalize("NFKD", name)
+    s = "".join(c for c in s if not unicodedata.combining(c)).casefold()  # strip accents only,
+    s = s.replace("&", " and ")                                           # keep e.g. Japanese
     s = re.sub(r"^the\s+", "", s.strip())
-    return re.sub(r"[^a-z0-9]", "", s)
+    return re.sub(r"[\W_]+", "", s)
 
 
 def _is_music(obj: dict) -> bool:
@@ -50,6 +51,8 @@ def pick_attraction(attractions: list[dict], spotify_id: str, name: str) -> tupl
                 return a["id"], "spotify-link"
 
     target = normalize(name)
+    if not target:
+        return None, None
     exact = [a for a in attractions if normalize(a.get("name", "")) == target]
     cands = [a for a in exact if _is_music(a)] or exact
     if not cands:

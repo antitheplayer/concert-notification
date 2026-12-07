@@ -12,6 +12,28 @@ import urllib.parse
 import urllib.request
 
 
+USER_AGENT = "concert-notification/0.2 (+https://github.com/antitheplayer/concert-notification)"
+
+
+def request_text(url: str, *, timeout: float = 20.0, retries: int = 2) -> str:
+    """GET a page as text with an honest User-Agent (used by venue scrapers)."""
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read().decode(resp.headers.get_content_charset() or "utf-8", errors="replace")
+        except urllib.error.HTTPError as e:
+            if (e.code == 429 or 500 <= e.code < 600) and attempt < retries:
+                time.sleep(5 * (attempt + 1))
+                continue
+            raise HttpError(e.code, e.read().decode(errors="replace"), url) from None
+        except urllib.error.URLError:
+            if attempt < retries:
+                time.sleep(2 ** attempt)
+                continue
+            raise
+
+
 class HttpError(Exception):
     def __init__(self, status: int, body: str, url: str):
         super().__init__(f"HTTP {status} for {url}: {body[:300]}")

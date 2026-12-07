@@ -129,6 +129,8 @@ class PipelineTest(unittest.TestCase):
         (self.tmp / "spotify_token.json").write_text(json.dumps(
             {"access_token": "x", "refresh_token": "y", "expires_at": time.time() + 3600}))
         self.cfg = config.load(self.tmp / "config.toml")
+        self.cfg.ticketmaster_api_key = "test"
+        self.cfg.venues = []
         self._orig = http.request_json
         http.request_json = fake_request_json
         tm.MIN_INTERVAL_S = 0

@@ -29,6 +29,14 @@ CREATE TABLE IF NOT EXISTS shows (
     first_seen   TEXT, last_seen TEXT,
     announced    INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS venue_events (   -- page cache for venue scrapers
+    source     TEXT NOT NULL,
+    event_id   TEXT NOT NULL,
+    data       TEXT,                        -- VenueEvent JSON; NULL = page had no usable data
+    start_utc  TEXT,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (source, event_id)
+);
 CREATE TABLE IF NOT EXISTS reminders (
     show_key   TEXT NOT NULL,
     sale_start TEXT NOT NULL,
@@ -107,6 +115,24 @@ class DB:
              score, show.public_sale, json.dumps(show.presales), now, now))
 
     def commit(self):
+        self.conn.commit()
+
+    def has_show_on(self, spotify_id: str, local_date: str, city: str, exclude_key: str) -> bool:
+        """Same artist, same day, same city already known from another source?"""
+        return self.conn.execute(
+            """SELECT 1 FROM shows WHERE spotify_id=? AND local_date=? AND lower(city)=lower(?)
+               AND show_key != ? LIMIT 1""", (spotify_id, local_date, city, exclude_key)).fetchone() is not None
+
+    # -- venue page cache
+    def get_venue_event(self, source: str, event_id: str):
+        return self.conn.execute("SELECT * FROM venue_events WHERE source=? AND event_id=?",
+                                 (source, event_id)).fetchone()
+
+    def put_venue_event(self, source: str, event_id: str, data: str | None, start_utc: str | None, now: str):
+        self.conn.execute(
+            """INSERT INTO venue_events VALUES(?,?,?,?,?) ON CONFLICT(source,event_id) DO UPDATE SET
+               data=excluded.data, start_utc=excluded.start_utc, fetched_at=excluded.fetched_at""",
+            (source, event_id, data, start_utc, now))
         self.conn.commit()
 
     def unannounced(self) -> list[sqlite3.Row]:

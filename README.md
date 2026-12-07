@@ -5,6 +5,11 @@ Spotify announces a show near you, and again shortly before tickets go on sale.
 
 Pure Python 3.11+ standard library: no `pip install` needed.
 
+**Event sources**
+- **Ticketmaster** Discovery API (optional; needs a free key): big venues and arenas, NL + abroad.
+- **Venue scrapers** (no key): Dutch clubs that sell their own tickets. Currently **Paradiso**,
+  which also covers its shows at Bitterzoet, Tolhuistuin, Zonnehuis, Parallel, etc.
+
 ```
 Spotify (/me/top/artists x3 ranges, /me/following)
    -> weight per artist in [0,1]
@@ -22,7 +27,8 @@ Spotify (/me/top/artists x3 ranges, /me/following)
    - Redirect URI: `http://127.0.0.1:8888/callback` (exactly; `localhost` is rejected)
    - API: Web API. Copy the Client ID and Client Secret.
    - Development Mode apps need the owner to have **Spotify Premium**.
-2. **Ticketmaster key**: sign up at <https://developer.ticketmaster.com>, open *My Apps* and copy the *Consumer Key*.
+2. **Ticketmaster key** (optional, the tool runs on venue scrapers alone without it): sign up at
+   <https://developer.ticketmaster.com>, open *My Apps* and copy the *Consumer Key*.
 3. **ntfy**: install the ntfy app (iOS/Android) and subscribe to a long random topic,
    e.g. `concerts-7f3k9q2mzx`. Anyone who guesses the topic can read it.
 4. Configure:
@@ -71,10 +77,28 @@ python3 -m unittest discover -s tests -v
 These run fully offline with faked Spotify and Ticketmaster responses: three runs
 covering the first-run digest, a new announcement, and a reminder after a sale date appears.
 
+## Venue scrapers
+
+`concert_alert/venues/` has one module per venue; enable them under `[venues]` in the config.
+
+**Paradiso** reads `paradiso.nl/sitemap.xml`. Its event files are sorted newest event first,
+so the scraper walks from the top and stops at the first run of past events. It then reads
+each event page's schema.org JSON-LD (performers, date, room, sold-out state, ticket sale
+start), one page per second. Pages are cached in the DB:
+- First run: ~1 fetch per upcoming event, so a few hundred pages and several minutes.
+- After that: only new events, plus a re-check of each upcoming one every 3 days.
+
+Two quirks are handled. Their JSON-LD start time is the UTC clock time with a local
+offset attached. And `performer[]` is sometimes missing or skips the support act, so
+names are also parsed from the title ("Osees + DMBQ").
+
+Matching is by exact normalized name ("The Chats" = "chats", "Sigur Rós" = "sigurros").
+Run `tests/` after any change; `tests/fixtures/` holds a real snapshot of the site's data.
+
 ## Known gaps / v2 ideas
 
-- **Coverage**: many Dutch club venues (Paradiso, Melkweg, TivoliVredenburg, 013) don't sell
-  via Ticketmaster. That's the biggest blind spot; per-venue agenda scrapers would fix it.
+- **More venues**: Melkweg, TivoliVredenburg, Paard (Den Haag), 013, Doornroosje. Same pattern:
+  look for JSON-LD or a sitemap before scraping HTML.
 - **Rarity bonus** ("first NL show in 3 years") needs past-event history; TM doesn't give it cheaply.
 - No alert when a show you were told about is **cancelled or moved**. The DB already
   tracks `status`, so it's a small addition.

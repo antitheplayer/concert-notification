@@ -5,7 +5,7 @@ import json
 import sys
 from datetime import datetime, timedelta, timezone, tzinfo
 
-from . import http, spotify
+from . import http, spotify, venues
 from . import ticketmaster as tm
 from .config import Config
 from .db import DB
@@ -59,6 +59,8 @@ def sync_artists(cfg: Config, db: DB, now: datetime) -> int:
 
 
 def resolve_matches(cfg: Config, db: DB, now: datetime) -> None:
+    if not cfg.ticketmaster_api_key:
+        return  # Ticketmaster is optional; venue scrapers match by name instead
     for sid, aid in cfg.overrides.items():  # manual fixes always win
         db.set_match(sid, aid or None, "override", iso(now))
     stale = iso(now - timedelta(days=REMATCH_AFTER_DAYS))
@@ -87,6 +89,8 @@ def _sale_starts(row) -> list[tuple[str, str]]:
 
 
 def _sale_summary(row, now: datetime, tz: tzinfo) -> str:
+    if row["status"] == "soldout":
+        return "🎟 Sold out (check for a waiting list / resale)"
     starts = _sale_starts(row)
     upcoming = [(lbl, s) for lbl, s in starts if parse_iso(s) > now]
     if upcoming:
@@ -96,7 +100,27 @@ def _sale_summary(row, now: datetime, tz: tzinfo) -> str:
     return "🎟 Sale date not announced yet (you'll get a reminder once it is)"
 
 
-def collect_shows(cfg: Config, db: DB, now: datetime, tz: tzinfo) -> int:
+def _keep(cfg: Config, db: DB, show: tm.Show, artist, now: datetime) -> bool:
+    """Shared filter for every source: enough interest, and close enough for that interest."""
+    score = artist["weight"] * (1.0 if show.headliner else SUPPORT_FACTOR)
+    if score < cfg.min_weight:
+        return False
+    if show.lat is None:
+        # No coordinates: only trust it if it's in your own country.
+        if show.country != cfg.home_country:
+            return False
+        dist = None
+    else:
+        dist = tm.haversine_km(cfg.home_lat, cfg.home_lon, show.lat, show.lon)
+        if dist > cfg.allowed_radius_km(score):
+            return False
+    db.upsert_show(show, artist["spotify_id"], dist, score, iso(now))
+    return True
+
+
+def collect_ticketmaster(cfg: Config, db: DB, now: datetime, tz: tzinfo) -> int:
+    if not cfg.ticketmaster_api_key:
+        return 0
     today = now.astimezone(tz).date().isoformat()
     kept = 0
     for a in db.matched_artists():
@@ -114,23 +138,58 @@ def collect_shows(cfg: Config, db: DB, now: datetime, tz: tzinfo) -> int:
                 merged[show.show_key].merge(show)
             else:
                 merged[show.show_key] = show
-        for show in merged.values():
-            score = a["weight"] * (1.0 if show.headliner else SUPPORT_FACTOR)
-            if score < cfg.min_weight:
-                continue
-            if show.lat is None:
-                # No coordinates: only trust it if it's in your own country.
-                if show.country != cfg.home_country:
-                    continue
-                dist = None
-            else:
-                dist = tm.haversine_km(cfg.home_lat, cfg.home_lon, show.lat, show.lon)
-                if dist > cfg.allowed_radius_km(score):
-                    continue
-            db.upsert_show(show, a["spotify_id"], dist, score, iso(now))
-            kept += 1
+        kept += sum(_keep(cfg, db, show, a, now) for show in merged.values())
     db.commit()
     return kept
+
+
+def collect_venues(cfg: Config, db: DB, now: datetime, tz: tzinfo) -> int:
+    """Scrape venue sites and match their performers to your Spotify artists by name."""
+    by_name: dict[str, object] = {}
+    for a in db.all_artists():  # weight-descending, so the first wins on name clashes
+        key = tm.normalize(a["name"])
+        if key:
+            by_name.setdefault(key, a)
+    today = now.astimezone(tz).date().isoformat()
+    kept = 0
+    for name in cfg.venues:
+        mod = venues.SOURCES.get(name)
+        if mod is None:
+            print(f"warning: unknown venue source {name!r} (have: {', '.join(venues.SOURCES)})",
+                  file=sys.stderr)
+            continue
+        try:
+            events = mod.fetch_upcoming(db, now)
+        except Exception as e:  # one broken site must not kill the whole run
+            print(f"warning: venue source {name} failed: {e}", file=sys.stderr)
+            continue
+        for ev in events:
+            if not ev.start_utc or ev.status in CANCELLED:
+                continue
+            local = parse_iso(ev.start_utc).astimezone(tz)
+            if local.date().isoformat() < today:
+                continue
+            for i, performer in enumerate(ev.performers):
+                a = by_name.get(tm.normalize(performer))
+                if a is None:
+                    continue
+                show = tm.Show(
+                    show_key=f"{ev.source}|{ev.event_id}|{a['spotify_id']}",
+                    tm_event_id=f"{ev.source}:{ev.event_id}", title=ev.title,
+                    local_date=local.date().isoformat(), local_time=local.strftime("%H:%M:%S"),
+                    venue=ev.venue, city=ev.city, country=ev.country, lat=ev.lat, lon=ev.lon,
+                    url=ev.url, status=ev.status, headliner=(i == 0),
+                    public_sale=ev.sale_start, presales=[])
+                # Already known via Ticketmaster (or another venue feed)? Don't double-alert.
+                if db.has_show_on(a["spotify_id"], show.local_date, show.city, show.show_key):
+                    continue
+                kept += _keep(cfg, db, show, a, now)
+    db.commit()
+    return kept
+
+
+def collect_shows(cfg: Config, db: DB, now: datetime, tz: tzinfo) -> int:
+    return collect_ticketmaster(cfg, db, now, tz) + collect_venues(cfg, db, now, tz)
 
 
 def announce(cfg: Config, db: DB, notifier: Notifier, now: datetime, tz: tzinfo, first_run: bool) -> int:
@@ -163,6 +222,8 @@ def remind(cfg: Config, db: DB, notifier: Notifier, now: datetime, tz: tzinfo) -
     horizon = now + timedelta(hours=cfg.reminder_hours)
     sent = 0
     for r in db.upcoming(now.astimezone(tz).date().isoformat()):
+        if r["status"] == "soldout":
+            continue
         done = db.reminded(r["show_key"])
         due = [(lbl, s) for lbl, s in _sale_starts(r)
                if now < parse_iso(s) <= horizon and s not in done]

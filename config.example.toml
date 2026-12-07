@@ -2,14 +2,18 @@
 # SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET, TICKETMASTER_API_KEY, NTFY_TOPIC
 
 [spotify]
-client_id = "aa7ffcdcf46d40ae9358aad3d5836839"
-client_secret = "98d5db687d344b50b417a07fccb1f0bb"
+client_id = ""
+client_secret = ""
 # Must match the Redirect URI in your Spotify app settings EXACTLY.
 # Spotify no longer accepts "localhost" - use the loopback IP.
 redirect_uri = "http://127.0.0.1:8888/callback"
 
 [ticketmaster]
-api_key = ""   # "Consumer Key" from developer.ticketmaster.com
+api_key = ""   # "Consumer Key" from developer.ticketmaster.com - optional, leave empty to skip
+
+[venues]
+# Venue websites scraped directly (they mostly don't sell via Ticketmaster).
+enabled = ["paradiso"]
 
 [location]
 lat = 52.0116            # Delft
