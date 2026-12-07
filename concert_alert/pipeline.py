@@ -10,6 +10,7 @@ from . import ticketmaster as tm
 from .config import Config
 from .db import DB
 from .notify import Notifier
+from .tz import get_tz
 
 SUPPORT_FACTOR = 0.6       # a support slot is worth less than a headline show
 HIGH_SCORE = 0.6           # above this, notifications get higher priority
@@ -29,12 +30,7 @@ def parse_iso(s: str) -> datetime:
 
 
 def local_tz(cfg: Config) -> tzinfo:
-    try:
-        from zoneinfo import ZoneInfo
-        return ZoneInfo(cfg.timezone)
-    except Exception:  # Windows without the 'tzdata' package
-        print(f"warning: timezone {cfg.timezone!r} unavailable, using UTC", file=sys.stderr)
-        return timezone.utc
+    return get_tz(cfg.timezone)
 
 
 def fmt_dt(s: str, tz: tzinfo) -> str:

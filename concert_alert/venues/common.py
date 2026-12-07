@@ -80,9 +80,9 @@ import html as _html
 import sys as _sys
 import time as _time
 from datetime import datetime as _dt, timedelta as _td, timezone as _tz
-from zoneinfo import ZoneInfo as _ZoneInfo
+from ..tz import get_tz as _get_tz
 
-AMSTERDAM = _ZoneInfo("Europe/Amsterdam")
+AMSTERDAM = _get_tz("Europe/Amsterdam")  # venue sites are all in the Netherlands
 _LINEUP_PREFIX = re.compile(r"^\s*(supports?|support acts?|a-z|line-?up|met|with|dj'?s)\s*:\s*", re.I)
 _LINEUP_SPLIT = re.compile(r"\s*/\s*|\s*,\s*|\s+\+\s+|\s+b2b\s+|\s*\n\s*", re.I)
 _PLACEHOLDERS = {"tba", "tbc", "tba.", "t.b.a.", "more tba", "nog niet bekend", "volgt", "special guest",
