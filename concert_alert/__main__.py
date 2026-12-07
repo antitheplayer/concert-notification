@@ -5,6 +5,7 @@
   run          the cron job: sync if stale, find shows, announce, remind
   list         show tracked artists (with match status) and upcoming shows
   test-notify  send a test push to check your ntfy setup
+  matches      diagnose: every name match in the cached venue programmes, incl. filtered ones
 """
 from __future__ import annotations
 
@@ -32,12 +33,59 @@ def cmd_list(cfg, db: DB) -> None:
               f"score {s['score']:.2f}  sale {sale}{'' if s['headliner'] else '  (support)'}")
 
 
+def cmd_matches(cfg, db: DB) -> None:
+    """Offline diagnosis from the cache: is matching working, and why are shows dropped?"""
+    from .pipeline import SUPPORT_FACTOR
+    from .ticketmaster import normalize
+    from .venues.common import VenueEvent
+
+    artists = db.conn.execute("SELECT * FROM artists ORDER BY weight DESC").fetchall()
+    active = [a for a in artists if a["active"]]
+    by_name = {}
+    for a in active:
+        if normalize(a["name"]):
+            by_name.setdefault(normalize(a["name"]), a)
+    print(f"{len(active)} active Spotify artists. Top 10 by weight:")
+    for a in active[:10]:
+        print(f"  {a['weight']:.2f}  {a['name']}")
+    if not active:
+        print("  (none - did the Spotify sync work? try: py -m concert_alert sync)")
+
+    now = datetime.now(timezone.utc)
+    per_source, hits, near = {}, [], []
+    for row in db.conn.execute("SELECT source, data FROM venue_events WHERE data IS NOT NULL"):
+        ev = VenueEvent.from_json(row["data"])
+        if not ev.start_utc or datetime.fromisoformat(ev.start_utc) < now:
+            continue
+        per_source[ev.source] = per_source.get(ev.source, 0) + 1
+        for i, perf in enumerate(ev.performers):
+            key = normalize(perf)
+            a = by_name.get(key)
+            if a:
+                score = a["weight"] * (1 if i == 0 else SUPPORT_FACTOR)
+                why = "kept" if score >= cfg.min_weight else f"DROPPED: score {score:.2f} < min_weight {cfg.min_weight}"
+                if ev.status == "cancelled":
+                    why = "DROPPED: cancelled"
+                hits.append((ev.start_utc[:10], ev.source, perf, a["weight"], "headliner" if i == 0 else "support", why))
+            elif len(key) >= 5:
+                for name_key, a in by_name.items():
+                    if len(name_key) >= 5 and (name_key in key or key in name_key):
+                        near.append((ev.start_utc[:10], ev.source, perf, a["name"]))
+    print("\nUpcoming events in cache: " + (", ".join(f"{k} {v}" for k, v in sorted(per_source.items())) or "none"))
+    print(f"\nExact name matches ({len(hits)}):")
+    for h in sorted(hits):
+        print(f"  {h[0]}  {h[1]:9} {h[2][:30]:30} weight {h[3]:.2f} ({h[4]})  -> {h[5]}")
+    print(f"\nNear-misses (partial name overlap, not matched) ({len(near)}):")
+    for n in sorted(set(near))[:40]:
+        print(f"  {n[0]}  {n[1]:9} {n[2][:40]:40} ~ {n[3]}")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="concert_alert", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("-c", "--config", default="config.toml")
     p.add_argument("--dry-run", action="store_true", help="print notifications instead of sending")
-    p.add_argument("command", choices=["auth", "sync", "run", "list", "test-notify"])
+    p.add_argument("command", choices=["auth", "sync", "run", "list", "test-notify", "matches"])
     args = p.parse_args()
 
     cfg = config.load(args.config)
@@ -59,6 +107,8 @@ def main() -> None:
             pipeline.run(cfg, db, notifier)
         elif args.command == "list":
             cmd_list(cfg, db)
+        elif args.command == "matches":
+            cmd_matches(cfg, db)
     finally:
         db.close()
 
