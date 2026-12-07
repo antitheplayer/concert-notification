@@ -7,11 +7,16 @@
   test-notify  send a test push to check your ntfy setup
   matches      diagnose: every name match in the cached venue programmes, incl. filtered ones
   telegram-chat-id   find your chat id after messaging your bot (Telegram setup)
+  install-schedule   Windows: run every 6 h in the background (output -> run.log)
+  schedule-status    Windows: last/next run and result
+  uninstall-schedule Windows: remove the scheduled task
 """
 from __future__ import annotations
 
 import argparse
+import sys
 from datetime import datetime, timezone
+from pathlib import Path
 
 from . import config, pipeline, spotify
 from .db import DB
@@ -81,14 +86,39 @@ def cmd_matches(cfg, db: DB) -> None:
         print(f"  {n[0]}  {n[1]:9} {n[2][:40]:40} ~ {n[3]}")
 
 
+def _log_to_file_if_windowless(config_path: Path) -> None:
+    """Under pythonw.exe (scheduled runs) there is no console: sys.stdout is None and
+    every print/warning would vanish. Send it all to run.log next to the config instead."""
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    log = config_path.resolve().parent / "run.log"
+    if log.exists() and log.stat().st_size > 1_000_000:  # keep it from growing forever
+        log.replace(log.with_suffix(".log.old"))
+    f = open(log, "a", encoding="utf-8", buffering=1)
+    f.write(f"\n=== {datetime.now().isoformat(timespec='seconds')} {' '.join(sys.argv[1:])} ===\n")
+    sys.stdout = sys.stderr = f
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="concert_alert", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("-c", "--config", default="config.toml")
     p.add_argument("--dry-run", action="store_true", help="print notifications instead of sending")
     p.add_argument("command", choices=["auth", "sync", "run", "list", "test-notify", "matches",
-                                              "telegram-chat-id"])
+                                              "telegram-chat-id", "install-schedule", "schedule-status",
+                                              "uninstall-schedule"])
     args = p.parse_args()
+    _log_to_file_if_windowless(Path(args.config))
+
+    if args.command in ("install-schedule", "schedule-status", "uninstall-schedule"):
+        from . import schedule
+        if args.command == "install-schedule":
+            schedule.install(Path(args.config))
+        elif args.command == "schedule-status":
+            schedule.status()
+        else:
+            schedule.uninstall()
+        return
 
     cfg = config.load(args.config)
     if args.command == "auth":
@@ -108,7 +138,7 @@ def main() -> None:
 
     notifier = Notifier(cfg, dry_run=args.dry_run)
     if args.command == "test-notify":
-        notifier.send("Concert alert test", "If you can read this on your phone, ntfy works.",
+        notifier.send("Concert alert test", "If you can read this on your phone, notifications work.",
                       tags=("white_check_mark",))
         return
 
@@ -127,4 +157,10 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except BaseException:
+        if sys.stderr is not None and not sys.stderr.isatty():
+            import traceback
+            traceback.print_exc()  # lands in run.log for scheduled runs
+        raise
