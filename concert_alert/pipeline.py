@@ -152,7 +152,7 @@ def collect_venues(cfg: Config, db: DB, now: datetime, tz: tzinfo) -> int:
                   file=sys.stderr)
             continue
         try:
-            events = mod.fetch_upcoming(db, now)
+            events = mod.fetch_upcoming(db, now, matcher=matcher)
         except Exception as e:  # one broken site must not kill the whole run
             print(f"warning: venue source {name} failed: {e}", file=sys.stderr)
             continue

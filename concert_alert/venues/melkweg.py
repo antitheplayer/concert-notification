@@ -90,6 +90,6 @@ def parse_event(page: str, event_id: str, url: str) -> VenueEvent | None:
     )
 
 
-def fetch_upcoming(db, now: datetime) -> list[VenueEvent]:
+def fetch_upcoming(db, now: datetime, **_) -> list[VenueEvent]:
     items = sitemap_items(http.request_text(SITEMAP))
     return fetch_cached(db, SOURCE, items, parse_event, now, delay_s=REQUEST_DELAY_S)

@@ -17,7 +17,7 @@ api_key = ""   # "Consumer Key" from developer.ticketmaster.com - optional, leav
 
 [venues]
 # Venue websites scraped directly (they mostly don't sell via Ticketmaster).
-enabled = ["paradiso", "paard", "melkweg"]
+enabled = ["paradiso", "paard", "melkweg", "tivoli", "013", "rotown", "doornroosje"]
 
 [location]
 lat = 52.0116            # Delft

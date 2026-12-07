@@ -167,3 +167,20 @@ def fetch_cached(db, source: str, items, parse, now: _dt, *, delay_s: float = 1.
             out.append(ev)
     print(f"{source}: {len(out)} upcoming events ({fetches} pages fetched)")
     return out
+
+
+def status_from_label(text: str | None) -> str:
+    """Dutch/English status labels shown on programme pages -> our status."""
+    t = (text or "").casefold()
+    if any(w in t for w in ("geannuleerd", "afgelast", "cancel")):
+        return "cancelled"
+    if any(w in t for w in ("verplaatst", "postpon", "nieuwe datum")):
+        return "postponed"
+    if any(w in t for w in ("uitverkocht", "sold out", "soldout")):
+        return "soldout"
+    return "scheduled"
+
+
+def is_candidate(matcher, names) -> bool:
+    """True if any name matches one of your artists (or no matcher was given)."""
+    return matcher is None or any(matcher.match(n)[0] is not None for n in names)

@@ -7,8 +7,9 @@ Pure Python 3.11+ standard library: no `pip install` needed.
 
 **Event sources**
 - **Ticketmaster** Discovery API (optional; needs a free key): big venues and arenas, NL + abroad.
-- **Venue scrapers** (no key): **Paradiso** (+ its shows at Bitterzoet, Tolhuistuin, Zonnehuis, ...),
-  **Paard** (Den Haag) and **Melkweg** (Amsterdam).
+- **Venue scrapers** (no key): **Paradiso** (+ Bitterzoet, Tolhuistuin, Zonnehuis, ...),
+  **Paard** (Den Haag), **Melkweg** (Amsterdam), **TivoliVredenburg** (Utrecht), **013** (Tilburg),
+  **Rotown** (Rotterdam, + Maassilo etc.) and **Doornroosje** (Nijmegen).
 
 ```
 Spotify (/me/top/artists x3 ranges, /me/following)
@@ -103,14 +104,31 @@ profile (concerts and club nights only), start, presale start, sold-out status.
 Melkweg sells through Ticketmaster, so with a TM key the same show is deduplicated
 (same artist + day + city).
 
-First run with all three venues: roughly 400 + 130 + 250 pages at 1/s, so about 13 minutes.
+**TivoliVredenburg, 013, Rotown, Doornroosje** have complete programme listings, so they work
+"listing first": read the listing, match titles against your artists, and fetch event pages only
+for matches (Tivoli/Doornroosje, for exact times and sale dates). 013 and Rotown need no event
+pages at all; they publish no sale dates, so those two give announcements but no sale reminders.
+Trade-off: at Tivoli, 013 and Rotown a support act that isn't in the title is not seen
+(Doornroosje lists supports, so it is).
+
+| venue | requests per run | sale reminders |
+|---|---|---|
+| Paradiso | sitemap + new pages | yes |
+| Paard | 1 + new pages | yes |
+| Melkweg | 1 + new pages | yes |
+| TivoliVredenburg | ~37 listing pages + matches | yes |
+| 013 | 1 | no |
+| Rotown | 1 (robots.txt asks 10 s between requests) | no |
+| Doornroosje | 1 + matches | yes |
+
+First run with Paradiso, Paard and Melkweg: roughly 400 + 130 + 250 pages at 1/s, so about 13 minutes.
 
 Matching is by exact normalized name ("The Chats" = "chats", "Sigur Rós" = "sigurros").
 Run `tests/` after any change; `tests/fixtures/` holds a real snapshot of the site's data.
 
 ## Known gaps / v2 ideas
 
-- **More venues**: TivoliVredenburg, 013, Doornroosje, Rotown. Same pattern:
+- **More venues**: Bird, Maassilo, De Effenaar, Patronaat, Gebouw-T. Same pattern:
   look for JSON-LD or a sitemap before scraping HTML.
 - **Rarity bonus** ("first NL show in 3 years") needs past-event history; TM doesn't give it cheaply.
 - No alert when a show you were told about is **cancelled or moved**. The DB already

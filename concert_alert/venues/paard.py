@@ -94,7 +94,7 @@ def parse_event(page: str, event_id: str, url: str, now: datetime | None = None)
     )
 
 
-def fetch_upcoming(db, now: datetime) -> list[VenueEvent]:
+def fetch_upcoming(db, now: datetime, **_) -> list[VenueEvent]:
     page = http.request_text(LISTING)
     events = fetch_cached(db, SOURCE, listing_items(page), lambda p, i, u: parse_event(p, i, u, now),
                           now, delay_s=REQUEST_DELAY_S)

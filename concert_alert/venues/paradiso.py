@@ -115,7 +115,7 @@ def parse_event(html: str, event_id: str, url: str) -> VenueEvent | None:
     )
 
 
-def fetch_upcoming(db, now: datetime) -> list[VenueEvent]:
+def fetch_upcoming(db, now: datetime, **_) -> list[VenueEvent]:
     """Walk the sitemap newest-first, using the cache; return upcoming events."""
     upcoming: list[VenueEvent] = []
     past_streak = fetches = 0
