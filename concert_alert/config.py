@@ -28,7 +28,7 @@ class Config:
     token_path: Path
     # spotify artist id -> ticketmaster attraction id ("" = never match this artist)
     overrides: dict[str, str] = field(default_factory=dict)
-    venues: list[str] = field(default_factory=lambda: ["paradiso"])
+    venues: list[str] = field(default_factory=lambda: ["paradiso", "paard", "melkweg"])
     pause_months: list[int] = field(default_factory=list)  # 1-12; runs do nothing then
 
     def allowed_radius_km(self, score: float) -> float:
@@ -68,6 +68,6 @@ def load(path: str | Path) -> Config:
         db_path=base / get("storage", "db_path", "concerts.db"),
         token_path=base / get("storage", "token_path", "spotify_token.json"),
         overrides={str(k): str(v) for k, v in raw.get("overrides", {}).items()},
-        venues=list(get("venues", "enabled", ["paradiso"])),
+        venues=list(get("venues", "enabled", ["paradiso", "paard", "melkweg"])),
         pause_months=[int(m) for m in get("alerts", "pause_months", [])],
     )

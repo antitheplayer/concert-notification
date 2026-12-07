@@ -57,6 +57,8 @@ def jsonld_events(html: str) -> list[dict]:
 
 
 _TIME_SUFFIX = re.compile(r"\s+-\s+\d{1,2}[:.]\d{2}\s*$")  # "Lelo - 19:30"
+_STATUS_TAG = re.compile(r"\s*\[[^\]]*\]|\s*\((?=[^)]*(?:uitverkocht|sold out|extra show|geannuleerd|"
+                         r"cancel|verplaatst|postpon|afgelast|new date|nieuwe datum))[^)]*\)", re.I)
 
 
 def names_from_title(title: str) -> list[str]:
@@ -65,7 +67,103 @@ def names_from_title(title: str) -> list[str]:
     'Cloudy June - Berlin Melancholia Tour' -> ['Cloudy June'];
     'Charlotte Sands: Satellite Tour' -> ['Charlotte Sands'].
     '&' is NOT split on: too many band names contain it (Angus & Julia Stone)."""
-    t = _TIME_SUFFIX.sub("", title.strip())
+    t = _STATUS_TAG.sub("", title.strip())       # "John Illsley [GEANNULEERD]"
+    t = _TIME_SUFFIX.sub("", t)
     t = re.split(r"\s+[-–—]\s+|:\s+", t, maxsplit=1)[0]
     parts = [p.strip() for p in re.split(r"\s+\+\s+", t) if p.strip()]
     return parts or [title.strip()]
+
+
+# ---------------------------------------------------------------- shared helpers
+
+import html as _html
+import sys as _sys
+import time as _time
+from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+from zoneinfo import ZoneInfo as _ZoneInfo
+
+AMSTERDAM = _ZoneInfo("Europe/Amsterdam")
+_LINEUP_PREFIX = re.compile(r"^\s*(supports?|support acts?|a-z|line-?up|met|with|dj'?s)\s*:\s*", re.I)
+_LINEUP_SPLIT = re.compile(r"\s*/\s*|\s*,\s*|\s+\+\s+|\s+b2b\s+|\s*\n\s*", re.I)
+_PLACEHOLDERS = {"tba", "tbc", "tba.", "t.b.a.", "more tba", "nog niet bekend", "volgt", "special guest",
+                 "special guests", "+ more", "more"}
+
+
+def text_of(fragment: str) -> str:
+    """HTML -> plain text with paragraph/line breaks kept as newlines."""
+    s = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", fragment)
+    s = re.sub(r"(?i)<br\s*/?>|</p>|</li>|</h\d>|</div>|</section>", "\n", s)
+    s = re.sub(r"<[^>]+>", "", s)
+    s = _html.unescape(s).replace("\xa0", " ")
+    return re.sub(r"[ \t]+", " ", s)
+
+
+def parse_lineup(s: str | None) -> list[str]:
+    """'Support: A / B', 'Supports: A, B', 'A-Z: X b2b Y / Host: Z' -> ['A', 'B', ...]."""
+    if not s:
+        return []
+    s = _LINEUP_PREFIX.sub("", _html.unescape(s).strip())
+    out = []
+    for part in _LINEUP_SPLIT.split(s):
+        part = re.sub(r"(?i)^(host|mc|support)\s*:\s*", "", part.strip()).strip(" .-")
+        if part and part.casefold() not in _PLACEHOLDERS and not part.lower().startswith("introductie"):
+            out.append(part)
+    return out
+
+
+def local_naive_to_utc(s: str | None, max_year: int | None = None) -> str | None:
+    """'2027-04-15T19:00' (Amsterdam wall clock) -> UTC ISO. Rejects junk years."""
+    if not s:
+        return None
+    try:
+        d = _dt.fromisoformat(s)
+    except ValueError:
+        return None
+    if max_year and not (2000 <= d.year <= max_year):
+        return None  # e.g. Paard's listing has validFrom years like 8390
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=AMSTERDAM)
+    return d.astimezone(_tz.utc).isoformat()
+
+
+def fetch_cached(db, source: str, items, parse, now: _dt, *, delay_s: float = 1.0,
+                 refresh_days: float = 3, max_fetches: int = 700) -> list["VenueEvent"]:
+    """Generic cached page walk for venues whose listing already gives URL + date.
+
+    items: iterable of (event_id, url, date_hint 'YYYY-MM-DD' or None)
+    parse(html, event_id, url) -> VenueEvent | None   (None = not a concert / unusable)
+    Past items are skipped without fetching; fresh cache entries are reused.
+    """
+    from .. import http  # local import keeps common.py free of package cycles
+    today = now.astimezone(AMSTERDAM).date().isoformat()
+    refresh_before = now - _td(days=refresh_days)
+    out, fetches = [], 0
+    for event_id, url, date_hint in items:
+        if date_hint and date_hint < today:
+            continue
+        cached = db.get_venue_event(source, event_id)
+        if cached and _dt.fromisoformat(cached["fetched_at"]) > refresh_before:
+            if cached["data"]:
+                ev = VenueEvent.from_json(cached["data"])
+                if ev.start_utc and _dt.fromisoformat(ev.start_utc) >= now:
+                    out.append(ev)
+            continue
+        if fetches >= max_fetches:
+            print(f"{source}: hit fetch cap ({max_fetches}); continuing next run", file=_sys.stderr)
+            break
+        if fetches and delay_s:
+            _time.sleep(delay_s)
+        fetches += 1
+        if fetches % 50 == 0:
+            print(f"  {source}: fetched {fetches} event pages...")
+        try:
+            ev = parse(http.request_text(url), event_id, url)
+        except Exception as e:  # one odd page must not stop the walk
+            print(f"warning: {source} {event_id}: {e}", file=_sys.stderr)
+            continue
+        start = ev.start_utc if ev else (date_hint and f"{date_hint}T12:00:00+00:00")
+        db.put_venue_event(source, event_id, ev.to_json() if ev else None, start, now.isoformat())
+        if ev and ev.start_utc and _dt.fromisoformat(ev.start_utc) >= now:
+            out.append(ev)
+    print(f"{source}: {len(out)} upcoming events ({fetches} pages fetched)")
+    return out

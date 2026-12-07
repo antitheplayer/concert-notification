@@ -7,8 +7,8 @@ Pure Python 3.11+ standard library: no `pip install` needed.
 
 **Event sources**
 - **Ticketmaster** Discovery API (optional; needs a free key): big venues and arenas, NL + abroad.
-- **Venue scrapers** (no key): Dutch clubs that sell their own tickets. Currently **Paradiso**,
-  which also covers its shows at Bitterzoet, Tolhuistuin, Zonnehuis, Parallel, etc.
+- **Venue scrapers** (no key): **Paradiso** (+ its shows at Bitterzoet, Tolhuistuin, Zonnehuis, ...),
+  **Paard** (Den Haag) and **Melkweg** (Amsterdam).
 
 ```
 Spotify (/me/top/artists x3 ranges, /me/following)
@@ -92,12 +92,25 @@ Two quirks are handled. Their JSON-LD start time is the UTC clock time with a lo
 offset attached. And `performer[]` is sometimes missing or skips the support act, so
 names are also parsed from the title ("Osees + DMBQ").
 
+**Paard** reads the programme page, which embeds JSON-LD for every upcoming event. Its times
+are an hour off and its sale dates are junk, so each event page is fetched once (and cached)
+for the real start, sale start and support act ("SUPPORT: ..." in the text). Sold-out and
+cancelled status comes from the programme page, because the event pages lag behind.
+
+**Melkweg** reads `server-sitemap-index.xml` (the current agenda, with the date in every
+URL), then the `__NEXT_DATA__` JSON embedded in each event page: headliner, support line,
+profile (concerts and club nights only), start, presale start, sold-out status.
+Melkweg sells through Ticketmaster, so with a TM key the same show is deduplicated
+(same artist + day + city).
+
+First run with all three venues: roughly 400 + 130 + 250 pages at 1/s, so about 13 minutes.
+
 Matching is by exact normalized name ("The Chats" = "chats", "Sigur Rós" = "sigurros").
 Run `tests/` after any change; `tests/fixtures/` holds a real snapshot of the site's data.
 
 ## Known gaps / v2 ideas
 
-- **More venues**: Melkweg, TivoliVredenburg, Paard (Den Haag), 013, Doornroosje. Same pattern:
+- **More venues**: TivoliVredenburg, 013, Doornroosje, Rotown. Same pattern:
   look for JSON-LD or a sitemap before scraping HTML.
 - **Rarity bonus** ("first NL show in 3 years") needs past-event history; TM doesn't give it cheaply.
 - No alert when a show you were told about is **cancelled or moved**. The DB already
