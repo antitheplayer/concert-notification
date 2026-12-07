@@ -6,6 +6,7 @@
   list         show tracked artists (with match status) and upcoming shows
   test-notify  send a test push to check your ntfy setup
   matches      diagnose: every name match in the cached venue programmes, incl. filtered ones
+  telegram-chat-id   find your chat id after messaging your bot (Telegram setup)
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from datetime import datetime, timezone
 
 from . import config, pipeline, spotify
 from .db import DB
-from .notify import Notifier
+from .notify import Notifier, telegram_chat_ids
 
 
 def cmd_list(cfg, db: DB) -> None:
@@ -85,12 +86,21 @@ def main() -> None:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("-c", "--config", default="config.toml")
     p.add_argument("--dry-run", action="store_true", help="print notifications instead of sending")
-    p.add_argument("command", choices=["auth", "sync", "run", "list", "test-notify", "matches"])
+    p.add_argument("command", choices=["auth", "sync", "run", "list", "test-notify", "matches",
+                                              "telegram-chat-id"])
     args = p.parse_args()
 
     cfg = config.load(args.config)
     if args.command == "auth":
         spotify.authorize(cfg)
+        return
+
+    if args.command == "telegram-chat-id":
+        chats = telegram_chat_ids(cfg)
+        if not chats:
+            print("No messages found. Open your bot in Telegram, send it any message, then run this again.")
+        for chat_id, who in chats:
+            print(f'{who}:  chat_id = "{chat_id}"   <- put this under [telegram] in config.toml')
         return
 
     notifier = Notifier(cfg, dry_run=args.dry_run)

@@ -41,7 +41,15 @@ artist_refresh_days = 7  # how often to re-read your Spotify taste
 # that fall inside the pause are lost.
 pause_months = []
 
+# Notification channels: configure one or both; every configured one gets each message.
+[telegram]
+# Works behind VPNs. 1) In Telegram, message @BotFather: /newbot -> copy the token here.
+# 2) Send your new bot any message. 3) Run: py -m concert_alert telegram-chat-id
+bot_token = ""
+chat_id = ""
+
 [ntfy]
+# Note: the ntfy iOS app must reach ntfy.sh to fetch messages; some VPNs block that.
 server = "https://ntfy.sh"
 topic = ""   # anyone who knows the topic can read it: make it long and random
 
