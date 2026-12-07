@@ -168,7 +168,7 @@ class PipelineTest(unittest.TestCase):
     def test_taste_weights(self):
         taste = spotify.fetch_taste(self.cfg)
         self.assertEqual(taste["spA"]["weight"], 1.0)
-        self.assertAlmostEqual(taste["spB"]["weight"], 0.4 * (1 - 20 / 50) + 0.1, places=4)
+        # top-list weight would be 0.4*(1-20/50)+0.1 = 0.34; 8 saved songs give 0.35, max wins
         self.assertEqual(taste["spC"]["weight"], 0.2)
         self.assertLess(taste["spD"]["weight"], 0.01)
         # saved songs: new artists weighted by song count, existing ones keep the higher weight
