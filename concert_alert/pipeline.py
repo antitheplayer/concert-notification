@@ -9,6 +9,7 @@ from . import http, spotify, venues
 from . import ticketmaster as tm
 from .config import Config
 from .db import DB
+from .matching import Matcher
 from .notify import Notifier
 from .tz import get_tz
 
@@ -141,11 +142,7 @@ def collect_ticketmaster(cfg: Config, db: DB, now: datetime, tz: tzinfo) -> int:
 
 def collect_venues(cfg: Config, db: DB, now: datetime, tz: tzinfo) -> int:
     """Scrape venue sites and match their performers to your Spotify artists by name."""
-    by_name: dict[str, object] = {}
-    for a in db.all_artists():  # weight-descending, so the first wins on name clashes
-        key = tm.normalize(a["name"])
-        if key:
-            by_name.setdefault(key, a)
+    matcher = Matcher(db.all_artists(), cfg.aliases)  # weight-descending: first wins on clashes
     today = now.astimezone(tz).date().isoformat()
     kept = 0
     for name in cfg.venues:
@@ -166,7 +163,7 @@ def collect_venues(cfg: Config, db: DB, now: datetime, tz: tzinfo) -> int:
             if local.date().isoformat() < today:
                 continue
             for i, performer in enumerate(ev.performers):
-                a = by_name.get(tm.normalize(performer))
+                a, _how = matcher.match(performer)
                 if a is None:
                     continue
                 show = tm.Show(
@@ -207,6 +204,8 @@ def announce(cfg: Config, db: DB, notifier: Notifier, now: datetime, tz: tzinfo,
         body = [fmt_show_date(r["local_date"], r["local_time"]), where]
         if not r["headliner"]:
             body.append(f"(support slot: {r['title']})")
+        elif tm.normalize(r["title"]) != tm.normalize(r["artist"]):
+            body.append(f"Listed as: {r['title']}")
         body.append(_sale_summary(r, now, tz))
         notifier.send(f"{r['artist']} — {r['city']}", "\n".join(body), click=r["url"],
                       priority=4 if r["score"] >= HIGH_SCORE else 3, tags=("guitar",))

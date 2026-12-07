@@ -35,16 +35,15 @@ def cmd_list(cfg, db: DB) -> None:
 
 def cmd_matches(cfg, db: DB) -> None:
     """Offline diagnosis from the cache: is matching working, and why are shows dropped?"""
+    from .matching import Matcher
     from .pipeline import SUPPORT_FACTOR
     from .ticketmaster import normalize
     from .venues.common import VenueEvent
 
     artists = db.conn.execute("SELECT * FROM artists ORDER BY weight DESC").fetchall()
     active = [a for a in artists if a["active"]]
-    by_name = {}
-    for a in active:
-        if normalize(a["name"]):
-            by_name.setdefault(normalize(a["name"]), a)
+    matcher = Matcher(active, cfg.aliases)
+    by_name = matcher.by_name
     print(f"{len(active)} active Spotify artists. Top 10 by weight:")
     for a in active[:10]:
         print(f"  {a['weight']:.2f}  {a['name']}")
@@ -60,13 +59,14 @@ def cmd_matches(cfg, db: DB) -> None:
         per_source[ev.source] = per_source.get(ev.source, 0) + 1
         for i, perf in enumerate(ev.performers):
             key = normalize(perf)
-            a = by_name.get(key)
+            a, how = matcher.match(perf)
             if a:
                 score = a["weight"] * (1 if i == 0 else SUPPORT_FACTOR)
                 why = "kept" if score >= cfg.min_weight else f"DROPPED: score {score:.2f} < min_weight {cfg.min_weight}"
                 if ev.status == "cancelled":
                     why = "DROPPED: cancelled"
-                hits.append((ev.start_utc[:10], ev.source, perf, a["weight"], "headliner" if i == 0 else "support", why))
+                role = ("headliner" if i == 0 else "support") + ("" if how == "exact" else f", {how}: {a['name']}")
+                hits.append((ev.start_utc[:10], ev.source, perf, a["weight"], role, why))
             elif len(key) >= 5:
                 for name_key, a in by_name.items():
                     if len(name_key) >= 5 and (name_key in key or key in name_key):

@@ -30,6 +30,7 @@ class Config:
     overrides: dict[str, str] = field(default_factory=dict)
     venues: list[str] = field(default_factory=lambda: ["paradiso", "paard", "melkweg"])
     pause_months: list[int] = field(default_factory=list)  # 1-12; runs do nothing then
+    aliases: dict[str, str] = field(default_factory=dict)  # venue spelling -> Spotify name
     include_saved_tracks: bool = True
     max_saved_tracks: int = 5000
 
@@ -72,6 +73,7 @@ def load(path: str | Path) -> Config:
         overrides={str(k): str(v) for k, v in raw.get("overrides", {}).items()},
         venues=list(get("venues", "enabled", ["paradiso", "paard", "melkweg"])),
         pause_months=[int(m) for m in get("alerts", "pause_months", [])],
+        aliases={str(k): str(v) for k, v in raw.get("aliases", {}).items()},
         include_saved_tracks=bool(get("spotify", "include_saved_tracks", True)),
         max_saved_tracks=int(get("spotify", "max_saved_tracks", 5000)),
     )

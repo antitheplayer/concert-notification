@@ -53,3 +53,8 @@ token_path = "spotify_token.json"
 # "" means "never track this artist". Find both ids via `python -m concert_alert list`.
 [overrides]
 # "4Z8W4fKeB5YxbusRsdQVPb" = "K8vZ9171ob7"
+
+# Venue spellings that should count as one of your Spotify artists, for cases the
+# automatic matching misses (see `py -m concert_alert matches` -> near-misses).
+[aliases]
+# "Residentie Orkest plays Steve Vai" = "Steve Vai"
