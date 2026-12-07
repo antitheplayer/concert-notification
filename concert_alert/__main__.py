@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 from . import config, pipeline, spotify
 from .db import DB
-from .notify import Notifier, telegram_chat_ids
+from .notify import Notifier, telegram_bot_username, telegram_chat_ids
 
 
 def cmd_list(cfg, db: DB) -> None:
@@ -97,8 +97,11 @@ def main() -> None:
 
     if args.command == "telegram-chat-id":
         chats = telegram_chat_ids(cfg)
+        print(f"The token in config.toml belongs to bot @{telegram_bot_username(cfg)}")
         if not chats:
-            print("No messages found. Open your bot in Telegram, send it any message, then run this again.")
+            print("No messages found for THAT bot. Check it's the bot you messaged; if not, copy the "
+                  "token again from @BotFather (/mybots -> your bot -> API Token).\n"
+                  "Otherwise send it a new message and run this again.")
         for chat_id, who in chats:
             print(f'{who}:  chat_id = "{chat_id}"   <- put this under [telegram] in config.toml')
         return

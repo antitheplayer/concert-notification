@@ -70,6 +70,11 @@ class Notifier:
                           json_body=body)
 
 
+def telegram_bot_username(cfg: Config) -> str:
+    me = http.request_json("GET", f"{TELEGRAM_API}/bot{cfg.telegram_bot_token}/getMe") or {}
+    return (me.get("result") or {}).get("username", "?")
+
+
 def telegram_chat_ids(cfg: Config) -> list[tuple[int, str]]:
     """Chats that recently messaged the bot: [(chat_id, who)]. Used once during setup."""
     if not cfg.telegram_bot_token:

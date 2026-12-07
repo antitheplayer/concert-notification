@@ -49,10 +49,11 @@ class NotifyTest(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
     def test_chat_id_lookup(self):
-        http.request_json = lambda m, url, **kw: {"result": [
+        http.request_json = lambda m, url, **kw: {"result": {"username": "x_bot"}} if url.endswith("getMe") else {"result": [
             {"message": {"chat": {"id": 777, "first_name": "Antoni"}, "text": "hi"}}]}
         self.cfg.telegram_bot_token = "t"
         self.assertEqual(notify.telegram_chat_ids(self.cfg), [(777, "Antoni")])
+        self.assertEqual(notify.telegram_bot_username(self.cfg), "x_bot")
 
 
 if __name__ == "__main__":
