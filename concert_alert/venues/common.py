@@ -184,3 +184,30 @@ def status_from_label(text: str | None) -> str:
 def is_candidate(matcher, names) -> bool:
     """True if any name matches one of your artists (or no matcher was given)."""
     return matcher is None or any(matcher.match(n)[0] is not None for n in names)
+
+
+DEBUG_DIR = "debug"
+DEBUG_KEEP = 5
+
+
+def check_listing(source: str, page: str, count: int) -> None:
+    """A listing that parses to zero events is almost always a changed or odd page,
+    not an empty programme. Say so loudly and keep a copy to diagnose it."""
+    if count:
+        return
+    from pathlib import Path
+    d = Path(DEBUG_DIR)
+    try:
+        d.mkdir(exist_ok=True)
+        stamp = _dt.now(_tz.utc).strftime("%Y%m%dT%H%M%SZ")
+        path = d / f"{source}-{stamp}.html"
+        path.write_text(page, encoding="utf-8")
+        for old in sorted(d.glob(f"{source}-*.html"))[:-DEBUG_KEEP]:
+            old.unlink(missing_ok=True)
+        saved = f"saved to {path}"
+    except OSError as e:
+        saved = f"could not save a copy: {e}"
+    title = re.search(r"<title[^>]*>(.*?)</title>", page, re.S | re.I)
+    print(f"warning: {source}: listing parsed to 0 events ({len(page)} bytes, title "
+          f"{_html.unescape(title.group(1)).strip()[:60]!r} - {saved})" if title else
+          f"warning: {source}: listing parsed to 0 events ({len(page)} bytes - {saved})", file=_sys.stderr)

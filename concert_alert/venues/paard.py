@@ -18,7 +18,7 @@ import re
 from datetime import datetime
 
 from .. import http
-from .common import (VenueEvent, fetch_cached, jsonld_events, local_naive_to_utc,
+from .common import (check_listing, VenueEvent, fetch_cached, jsonld_events, local_naive_to_utc,
                      names_from_title, parse_lineup, text_of)
 
 SOURCE = "paard"
@@ -96,6 +96,7 @@ def parse_event(page: str, event_id: str, url: str, now: datetime | None = None)
 
 def fetch_upcoming(db, now: datetime, **_) -> list[VenueEvent]:
     page = http.request_text(LISTING)
+    check_listing(SOURCE, page, len(listing_items(page)))
     events = fetch_cached(db, SOURCE, listing_items(page), lambda p, i, u: parse_event(p, i, u, now),
                           now, delay_s=REQUEST_DELAY_S)
     # The listing is re-read every run, so it also keeps cached pages' status current.

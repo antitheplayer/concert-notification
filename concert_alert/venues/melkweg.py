@@ -21,7 +21,7 @@ import re
 from datetime import datetime
 
 from .. import http
-from .common import VenueEvent, fetch_cached, names_from_title, parse_lineup
+from .common import check_listing, VenueEvent, fetch_cached, names_from_title, parse_lineup
 
 SOURCE = "melkweg"
 SITEMAP = "https://www.melkweg.nl/server-sitemap-index.xml"
@@ -91,5 +91,7 @@ def parse_event(page: str, event_id: str, url: str) -> VenueEvent | None:
 
 
 def fetch_upcoming(db, now: datetime, **_) -> list[VenueEvent]:
-    items = sitemap_items(http.request_text(SITEMAP))
+    xml = http.request_text(SITEMAP)
+    items = sitemap_items(xml)
+    check_listing(SOURCE, xml, len(items))
     return fetch_cached(db, SOURCE, items, parse_event, now, delay_s=REQUEST_DELAY_S)

@@ -13,7 +13,7 @@ import re
 from datetime import datetime
 
 from .. import http
-from .common import VenueEvent, names_from_title, status_from_label
+from .common import check_listing, VenueEvent, names_from_title, status_from_label
 
 SOURCE = "013"
 LISTING = "https://www.013.nl/programma"
@@ -55,7 +55,9 @@ def _to_utc(s: str) -> str | None:
 
 
 def fetch_upcoming(db, now: datetime, **_) -> list[VenueEvent]:
-    events = [e for e in parse_listing(http.request_text(LISTING))
-              if e.start_utc and datetime.fromisoformat(e.start_utc) >= now]
+    page = http.request_text(LISTING)
+    parsed = parse_listing(page)
+    check_listing(SOURCE, page, len(parsed))
+    events = [e for e in parsed if e.start_utc and datetime.fromisoformat(e.start_utc) >= now]
     print(f"{SOURCE}: {len(events)} upcoming events (listing only)")
     return events

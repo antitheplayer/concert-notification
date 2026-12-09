@@ -5,6 +5,7 @@ can monkeypatch this single function to fake both Spotify and Ticketmaster.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import time
 import urllib.error
@@ -15,7 +16,12 @@ import urllib.request
 USER_AGENT = "concert-notification/0.2 (+https://github.com/antitheplayer/concert-notification)"
 
 
-def request_text(url: str, *, timeout: float = 20.0, retries: int = 2) -> str:
+# Network hiccups worth retrying. A read timeout is a TimeoutError, NOT a URLError,
+# so catching URLError alone let "The read operation timed out" kill a venue's run.
+TRANSIENT = (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException)
+
+
+def request_text(url: str, *, timeout: float = 30.0, retries: int = 2) -> str:
     """GET a page as text with an honest User-Agent (used by venue scrapers)."""
     for attempt in range(retries + 1):
         req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -27,9 +33,9 @@ def request_text(url: str, *, timeout: float = 20.0, retries: int = 2) -> str:
                 time.sleep(5 * (attempt + 1))
                 continue
             raise HttpError(e.code, e.read().decode(errors="replace"), url) from None
-        except urllib.error.URLError:
+        except TRANSIENT:
             if attempt < retries:
-                time.sleep(2 ** attempt)
+                time.sleep(3 * (attempt + 1))
                 continue
             raise
 
@@ -70,7 +76,7 @@ def request_json(method: str, url: str, *, params: dict | None = None,
                 time.sleep(min(float(wait) if wait else 2 ** attempt, 60))
                 continue
             raise HttpError(e.code, e.read().decode(errors="replace"), url) from None
-        except urllib.error.URLError:
+        except TRANSIENT:
             if attempt < retries:
                 time.sleep(2 ** attempt)
                 continue

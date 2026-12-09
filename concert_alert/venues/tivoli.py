@@ -20,7 +20,7 @@ import time
 from datetime import datetime
 
 from .. import http
-from .common import (VenueEvent, fetch_cached, is_candidate, jsonld_events, local_naive_to_utc,
+from .common import (check_listing, VenueEvent, fetch_cached, is_candidate, jsonld_events, local_naive_to_utc,
                      names_from_title, status_from_label)
 
 SOURCE = "tivoli"
@@ -60,6 +60,8 @@ def crawl_listing() -> list[dict]:
                 break  # past the last page
             raise
         new = [it for it in listing_items(page) if it["id"] not in seen]
+        if n == 1:
+            check_listing(SOURCE, page, len(new))
         if not new:
             break
         seen.update(it["id"] for it in new)

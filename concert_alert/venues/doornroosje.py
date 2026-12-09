@@ -17,8 +17,8 @@ import re
 from datetime import datetime
 
 from .. import http
-from .common import (VenueEvent, fetch_cached, is_candidate, jsonld_events, local_naive_to_utc,
-                     names_from_title, parse_lineup, status_from_label)
+from .common import (VenueEvent, check_listing, fetch_cached, is_candidate, jsonld_events,
+                     local_naive_to_utc, names_from_title, parse_lineup, status_from_label)
 
 SOURCE = "doornroosje"
 LISTING = "https://www.doornroosje.nl/programma/"
@@ -31,10 +31,14 @@ MONTHS = {m: i for i, m in enumerate(
 SHORT = {"jan": 1, "feb": 2, "mrt": 3, "mar": 3, "apr": 4, "mei": 5, "may": 5, "jun": 6, "jul": 7,
          "aug": 8, "sep": 9, "okt": 10, "oct": 10, "nov": 11, "dec": 12}
 
+# Tolerant of attribute order, extra attributes and whitespace: the page has been seen
+# to parse to zero items on some runs, so don't depend on exact markup.
 _TOKEN_RE = re.compile(
-    r'<h2 class="c-program__month">\s*([^<]+?)\s*</h2>'
-    r'|<a href="(https://www\.doornroosje\.nl/event/[^"]+?)/?" class="c-program__item[^"]*">(.*?)</a>', re.S)
-_DATE_RE = re.compile(r'class="c-program__date"><span>[^<]*</span><span>(\d{1,2})</span><span>([a-z]+)</span>')
+    r'<h2\b[^>]*class="[^"]*c-program__month[^"]*"[^>]*>\s*([^<]+?)\s*</h2>'
+    r'|<a\b([^>]*\bclass="[^"]*c-program__item\b[^"]*"[^>]*)>(.*?)</a>', re.S)
+_HREF_RE = re.compile(r'href="(https://www\.doornroosje\.nl/event/[^"]+?)/?"')
+_DATE_RE = re.compile(r'c-program__date"[^>]*>\s*<span[^>]*>[^<]*</span>\s*<span[^>]*>\s*(\d{1,2})\s*</span>'
+                      r'\s*<span[^>]*>\s*([A-Za-z]+)\.?\s*</span>')
 _MAIN_RE = re.compile(r'c-program__title--main">(.*?)</span>', re.S)
 _SMALL_RE = re.compile(r'c-program__title--small">(.*?)</span>', re.S)
 _STATUS_RE = re.compile(r'class="c-program__status">(.*?)</div>', re.S)
@@ -45,19 +49,29 @@ def _text(s: str) -> str:
     return html.unescape(re.sub(r"<[^>]+>", "", s)).strip()
 
 
-def listing_items(page: str) -> list[dict]:
+def listing_items(page: str, today=None) -> list[dict]:
+    from datetime import date
+    today = today or date.today()
     items, year, month = [], None, None
-    for head, url, body in _TOKEN_RE.findall(page):
+    for head, attrs, body in _TOKEN_RE.findall(page):
         if head:
             parts = head.casefold().split()
             if len(parts) == 2 and parts[0] in MONTHS and parts[1].isdigit():
                 month, year = MONTHS[parts[0]], int(parts[1])
             continue
+        href = _HREF_RE.search(attrs)
         d, main = _DATE_RE.search(body), _MAIN_RE.search(body)
-        if not (d and main and year):
+        if not (href and d and main):
             continue
-        m = SHORT.get(d.group(2)[:3], month)
-        y = year + 1 if m < month else year  # safety for items crossing a year boundary
+        url = href.group(1)
+        m = SHORT.get(d.group(2).casefold()[:3])
+        if m is None:
+            continue
+        if year is None or month is None:
+            # no month header seen: take the first occurrence of that day on/after today
+            y = today.year + (1 if (m, int(d.group(1))) < (today.month, today.day) else 0)
+        else:
+            y = year + 1 if m < month else year  # safety for items crossing a year boundary
         title = _text(main.group(1))
         small = _SMALL_RE.search(body)
         support = parse_lineup(_text(small.group(1)).lstrip("+ ").strip()) if small else []
@@ -100,7 +114,9 @@ def _utc(s: str) -> str | None:
 
 
 def fetch_upcoming(db, now: datetime, matcher=None, **_) -> list[VenueEvent]:
-    items = listing_items(http.request_text(LISTING))
+    page = http.request_text(LISTING)
+    items = listing_items(page, now.date())
+    check_listing(SOURCE, page, len(items))
     cands = {it["id"]: it for it in items if is_candidate(matcher, it["performers"])}
     print(f"{SOURCE}: {len(items)} listed, {len(cands)} match your artists")
     events = fetch_cached(db, SOURCE, [(i, it["url"], it["date"]) for i, it in cands.items()],

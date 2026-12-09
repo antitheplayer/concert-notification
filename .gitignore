@@ -4,3 +4,4 @@ concerts.db
 __pycache__/
 run.log
 run.log.old
+debug/
