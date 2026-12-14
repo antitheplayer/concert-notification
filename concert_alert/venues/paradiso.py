@@ -26,13 +26,12 @@ from typing import Iterator
 
 from .. import http
 from ..ticketmaster import normalize
-from .common import VenueEvent, jsonld_events, names_from_title
+from .common import VenueEvent, jsonld_events, names_from_title, needs_refresh, IDLE_REFRESH_BUDGET
 
 SOURCE = "paradiso"
 BASE = "https://www.paradiso.nl"
 SITEMAP_INDEX = BASE + "/sitemap.xml"
 REQUEST_DELAY_S = 1.0          # be polite: one page per second
-REFRESH_AFTER_DAYS = 3         # re-check upcoming events this often (sale dates, sold out)
 STOP_AFTER_PAST = 15           # consecutive past events before we stop walking
 MAX_FETCHES_PER_RUN = 700      # hard cap; the first run needs ~one per upcoming event
 
@@ -115,11 +114,13 @@ def parse_event(html: str, event_id: str, url: str) -> VenueEvent | None:
     )
 
 
-def fetch_upcoming(db, now: datetime, **_) -> list[VenueEvent]:
-    """Walk the sitemap newest-first, using the cache; return upcoming events."""
+def fetch_upcoming(db, now: datetime, matcher=None, **_) -> list[VenueEvent]:
+    """Walk the sitemap newest-first, using the cache; return upcoming events.
+    Cached pages are re-fetched per common.needs_refresh (often for your artists' shows,
+    rarely and rate-limited for everything else)."""
     upcoming: list[VenueEvent] = []
     past_streak = fetches = 0
-    refresh_before = now - timedelta(days=REFRESH_AFTER_DAYS)
+    budget = [IDLE_REFRESH_BUDGET]
 
     for event_id, url in sitemap_entries():
         cached = db.get_venue_event(SOURCE, event_id)
@@ -128,7 +129,7 @@ def fetch_upcoming(db, now: datetime, **_) -> list[VenueEvent]:
             ev = VenueEvent.from_json(cached["data"]) if cached["data"] else None
             start = datetime.fromisoformat(cached["start_utc"]) if cached["start_utc"] else None
             is_past = start is not None and start < now
-            fresh = datetime.fromisoformat(cached["fetched_at"]) > refresh_before
+            fresh = is_past or not needs_refresh(cached, now, matcher, budget)
             if is_past or fresh:
                 if is_past:
                     past_streak += 1

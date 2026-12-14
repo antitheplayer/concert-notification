@@ -36,7 +36,9 @@ SHORT = {"jan": 1, "feb": 2, "mrt": 3, "mar": 3, "apr": 4, "mei": 5, "may": 5, "
 _TOKEN_RE = re.compile(
     r'<h2\b[^>]*class="[^"]*c-program__month[^"]*"[^>]*>\s*([^<]+?)\s*</h2>'
     r'|<a\b([^>]*\bclass="[^"]*c-program__item\b[^"]*"[^>]*)>(.*?)</a>', re.S)
-_HREF_RE = re.compile(r'href="(https://www\.doornroosje\.nl/event/[^"]+?)/?"')
+# The site is sometimes served as doornroosje.nl without "www." (links change with it):
+# on 12/13 Dec 2026 that made all 250 items unrecognisable.
+_HREF_RE = re.compile(r'href="(https://(?:www\.)?doornroosje\.nl/event/[^"]+?)/?"')
 _DATE_RE = re.compile(r'c-program__date"[^>]*>\s*<span[^>]*>[^<]*</span>\s*<span[^>]*>\s*(\d{1,2})\s*</span>'
                       r'\s*<span[^>]*>\s*([A-Za-z]+)\.?\s*</span>')
 _MAIN_RE = re.compile(r'c-program__title--main">(.*?)</span>', re.S)
@@ -120,7 +122,8 @@ def fetch_upcoming(db, now: datetime, matcher=None, **_) -> list[VenueEvent]:
     cands = {it["id"]: it for it in items if is_candidate(matcher, it["performers"])}
     print(f"{SOURCE}: {len(items)} listed, {len(cands)} match your artists")
     events = fetch_cached(db, SOURCE, [(i, it["url"], it["date"]) for i, it in cands.items()],
-                          lambda p, i, u: parse_event(p, cands[i]), now, delay_s=REQUEST_DELAY_S)
+                          lambda p, i, u: parse_event(p, cands[i]), now, delay_s=REQUEST_DELAY_S,
+                          matcher=matcher)
     for ev in events:  # listing status is current every run
         if cands.get(ev.event_id, {}).get("status", "scheduled") != "scheduled":
             ev.status = cands[ev.event_id]["status"]

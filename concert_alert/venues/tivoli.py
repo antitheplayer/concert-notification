@@ -95,7 +95,8 @@ def fetch_upcoming(db, now: datetime, matcher=None, **_) -> list[VenueEvent]:
     cands = {it["id"]: it for it in items if is_candidate(matcher, names_from_title(it["title"]))}
     print(f"{SOURCE}: {len(items)} listed, {len(cands)} match your artists")
     events = fetch_cached(db, SOURCE, [(i, it["url"], it["date"]) for i, it in cands.items()],
-                          lambda p, i, u: parse_event(p, cands[i], now), now, delay_s=REQUEST_DELAY_S)
+                          lambda p, i, u: parse_event(p, cands[i], now), now, delay_s=REQUEST_DELAY_S,
+                          matcher=matcher)
     for ev in events:  # the listing is current every run; cached pages may not be
         if cands.get(ev.event_id, {}).get("status", "scheduled") != "scheduled":
             ev.status = cands[ev.event_id]["status"]

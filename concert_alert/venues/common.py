@@ -126,8 +126,28 @@ def local_naive_to_utc(s: str | None, max_year: int | None = None) -> str | None
     return d.astimezone(_tz.utc).isoformat()
 
 
+REFRESH_DAYS = 3        # re-check shows by YOUR artists this often (sale dates, sold out, ...)
+IDLE_REFRESH_DAYS = 30  # other shows: rarely (catches e.g. a support act added later)
+IDLE_REFRESH_BUDGET = 25  # ...and at most this many per run, so refreshes never come in bursts
+
+
+def needs_refresh(cached, now: _dt, matcher, budget: list[int]) -> bool:
+    """Decide whether a cached page is due for re-fetching. budget is a 1-element list
+    (mutable counter) of idle refreshes still allowed this run."""
+    age = now - _dt.fromisoformat(cached["fetched_at"])
+    if age < _td(days=REFRESH_DAYS):
+        return False
+    ev = VenueEvent.from_json(cached["data"]) if cached["data"] else None
+    if matcher is None or (ev and is_candidate(matcher, ev.performers)):
+        return True
+    if age >= _td(days=IDLE_REFRESH_DAYS) and budget[0] > 0:
+        budget[0] -= 1
+        return True
+    return False
+
+
 def fetch_cached(db, source: str, items, parse, now: _dt, *, delay_s: float = 1.0,
-                 refresh_days: float = 3, max_fetches: int = 700) -> list["VenueEvent"]:
+                 matcher=None, max_fetches: int = 700) -> list["VenueEvent"]:
     """Generic cached page walk for venues whose listing already gives URL + date.
 
     items: iterable of (event_id, url, date_hint 'YYYY-MM-DD' or None)
@@ -136,13 +156,13 @@ def fetch_cached(db, source: str, items, parse, now: _dt, *, delay_s: float = 1.
     """
     from .. import http  # local import keeps common.py free of package cycles
     today = now.astimezone(AMSTERDAM).date().isoformat()
-    refresh_before = now - _td(days=refresh_days)
+    budget = [IDLE_REFRESH_BUDGET]
     out, fetches = [], 0
     for event_id, url, date_hint in items:
         if date_hint and date_hint < today:
             continue
         cached = db.get_venue_event(source, event_id)
-        if cached and _dt.fromisoformat(cached["fetched_at"]) > refresh_before:
+        if cached and not needs_refresh(cached, now, matcher, budget):
             if cached["data"]:
                 ev = VenueEvent.from_json(cached["data"])
                 if ev.start_utc and _dt.fromisoformat(ev.start_utc) >= now:
