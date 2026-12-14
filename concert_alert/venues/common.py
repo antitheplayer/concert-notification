@@ -69,7 +69,7 @@ def names_from_title(title: str) -> list[str]:
     '&' is NOT split on: too many band names contain it (Angus & Julia Stone)."""
     t = _STATUS_TAG.sub("", title.strip())       # "John Illsley [GEANNULEERD]"
     t = _TIME_SUFFIX.sub("", t)
-    t = re.split(r"\s+[-–—]\s+|:\s+", t, maxsplit=1)[0]
+    t = re.split(r"\s+[-–—|]\s+|:\s+", t, maxsplit=1)[0]  # also "De Niemanders | Theatertour"
     parts = [p.strip() for p in re.split(r"\s+\+\s+", t) if p.strip()]
     return parts or [title.strip()]
 

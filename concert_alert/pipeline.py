@@ -17,6 +17,7 @@ SUPPORT_FACTOR = 0.6       # a support slot is worth less than a headline show
 HIGH_SCORE = 0.6           # above this, notifications get higher priority
 REMATCH_AFTER_DAYS = 30    # retry unmatched artists (they may get a TM page later)
 CANCELLED = {"cancelled", "canceled"}
+WEAK_SOURCE = "mojo"  # nationwide agenda without times/sale dates: venue sources win over it
 
 
 # ---------------------------------------------------------------- time helpers
@@ -169,14 +170,25 @@ def collect_venues(cfg: Config, db: DB, now: datetime, tz: tzinfo) -> int:
                 show = tm.Show(
                     show_key=f"{ev.source}|{ev.event_id}|{a['spotify_id']}",
                     tm_event_id=f"{ev.source}:{ev.event_id}", title=ev.title,
-                    local_date=local.date().isoformat(), local_time=local.strftime("%H:%M:%S"),
+                    local_date=local.date().isoformat(),
+                    local_time=None if ev.extra.get("time_unknown") else local.strftime("%H:%M:%S"),
                     venue=ev.venue, city=ev.city, country=ev.country, lat=ev.lat, lon=ev.lon,
                     url=ev.url, status=ev.status, headliner=(i == 0),
                     public_sale=ev.sale_start, presales=[])
-                # Already known via Ticketmaster (or another venue feed)? Don't double-alert.
+                # Already known via Ticketmaster or another feed? Don't double-alert - except
+                # that a venue's own listing (times, sale dates) replaces a Mojo agenda entry.
+                inherited_announce = False
                 if db.has_show_on(a["spotify_id"], show.local_date, show.city, show.show_key):
-                    continue
-                kept += _keep(cfg, db, show, a, now)
+                    if ev.source == WEAK_SOURCE:
+                        continue
+                    found, inherited_announce = db.take_over(a["spotify_id"], show.local_date, show.city,
+                                                             WEAK_SOURCE + "|")
+                    if not found or db.has_show_on(a["spotify_id"], show.local_date, show.city, show.show_key):
+                        continue
+                if _keep(cfg, db, show, a, now):
+                    kept += 1
+                    if inherited_announce:
+                        db.mark_announced([show.show_key])
     db.commit()
     return kept
 

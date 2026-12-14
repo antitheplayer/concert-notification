@@ -10,6 +10,9 @@ Pure Python 3.11+ standard library: no `pip install` needed.
 - **Venue scrapers** (no key): **Paradiso** (+ Bitterzoet, Tolhuistuin, Zonnehuis, ...),
   **Paard** (Den Haag), **Melkweg** (Amsterdam), **TivoliVredenburg** (Utrecht), **013** (Tilburg),
   **Rotown** (Rotterdam, + Maassilo etc.) and **Doornroosje** (Nijmegen).
+- **MOJO agenda** (no key): Live Nation NL's nationwide agenda, which covers the big halls
+  (Ziggo Dome, AFAS Live, Ahoy, GelreDome, ...) and many other venues across NL. Date and
+  venue only: no times, no sale dates. Listed last, so a venue's own listing wins duplicates.
 
 ```
 Spotify (/me/top/artists x3 ranges, /me/following)
@@ -120,6 +123,7 @@ Trade-off: at Tivoli, 013 and Rotown a support act that isn't in the title is no
 | 013 | 1 | no |
 | Rotown | 1 (robots.txt asks 10 s between requests) | no |
 | Doornroosje | 1 + matches | yes |
+| MOJO agenda | ~100 pages, at most every 12 h | no |
 
 First run with Paradiso, Paard and Melkweg: roughly 400 + 130 + 250 pages at 1/s, so about 13 minutes.
 

@@ -123,6 +123,22 @@ class DB:
             """SELECT 1 FROM shows WHERE spotify_id=? AND local_date=? AND lower(city)=lower(?)
                AND show_key != ? LIMIT 1""", (spotify_id, local_date, city, exclude_key)).fetchone() is not None
 
+    def take_over(self, spotify_id: str, local_date: str, city: str, weaker_prefix: str) -> tuple[bool, bool]:
+        """Remove a less detailed duplicate (e.g. from the Mojo agenda) of the same show so a
+        venue source with times and sale dates can replace it.
+        Returns (found, was_announced) so the replacement doesn't alert twice."""
+        rows = self.conn.execute(
+            """SELECT show_key, announced FROM shows WHERE spotify_id=? AND local_date=?
+               AND lower(city)=lower(?) AND show_key LIKE ?""",
+            (spotify_id, local_date, city, weaker_prefix + "%")).fetchall()
+        if not rows:
+            return False, False
+        self.conn.executemany("DELETE FROM shows WHERE show_key=?", [(r["show_key"],) for r in rows])
+        self.conn.execute("DELETE FROM reminders WHERE show_key IN (%s)" % ",".join("?" * len(rows)),
+                          [r["show_key"] for r in rows])
+        self.conn.commit()
+        return True, any(r["announced"] for r in rows)
+
     # -- venue page cache
     def get_venue_event(self, source: str, event_id: str):
         return self.conn.execute("SELECT * FROM venue_events WHERE source=? AND event_id=?",
